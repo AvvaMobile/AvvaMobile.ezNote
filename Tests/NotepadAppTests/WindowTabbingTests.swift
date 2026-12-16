@@ -14,4 +14,17 @@ final class WindowTabbingTests: XCTestCase {
         defer { controller.window?.delegate = nil; controller.close() }
         XCTAssertEqual(controller.window?.tabbingMode, .disallowed)
     }
+
+    /// Sekmeler pencere düğmelerinin sağında başlar, tam ekranda en sola yaslanır.
+    func testTabsStartRightOfTheWindowButtons() throws {
+        let bar = TabBarView(frame: NSRect(x: 0, y: 0, width: 800, height: TabBarView.height))
+        let id = UUID()
+        bar.update(items: [.init(id: id, title: "Notes", isDirty: false)], activeID: id)
+        bar.layoutSubtreeIfNeeded()
+        XCTAssertTrue(bar.hitTest(NSPoint(x: TabBarView.windowButtonsWidth, y: 24)) === bar)
+        XCTAssertFalse(bar.hitTest(NSPoint(x: TabBarView.windowButtonsWidth + 20, y: 24)) === bar)
+        bar.leavesRoomForWindowButtons = false
+        bar.layoutSubtreeIfNeeded()
+        XCTAssertFalse(bar.hitTest(NSPoint(x: 20, y: 24)) === bar)
+    }
 }

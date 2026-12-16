@@ -4,6 +4,7 @@ import NotepadCore
 final class MainWindowController: NSWindowController, NSTextViewDelegate, NSWindowDelegate {
     let workspace: Workspace
     private let tabBar = TabBarView()
+    private var windowButtons: WindowButtons?
     let editor: EditorView
     private var shownActiveID: UUID?
     private var autosaveID: UUID?
@@ -15,10 +16,13 @@ final class MainWindowController: NSWindowController, NSTextViewDelegate, NSWind
         editor = EditorView(font: font)
         let window = NSWindow(
             contentRect: NSRect(x: 0, y: 0, width: 800, height: 560),
-            styleMask: [.titled, .closable, .miniaturizable, .resizable],
+            styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView],
             backing: .buffered, defer: false
         )
         window.title = AppInfo.name
+        // Sekmeler başlık çubuğunda durur; ad yalnız Window menüsünde ve Mission Control'de görünür.
+        window.titlebarAppearsTransparent = true
+        window.titleVisibility = .hidden
         window.minSize = NSSize(width: 400, height: 250)
         // Kendi sekme çubuğumuz var; macOS'un pencere sekmeleri ikinci bir çubuk açmasın.
         window.tabbingMode = .disallowed
@@ -28,6 +32,7 @@ final class MainWindowController: NSWindowController, NSTextViewDelegate, NSWind
         window.setFrameAutosaveName("MainWindow")
         layout(in: window)
         window.delegate = self
+        windowButtons = WindowButtons(window: window, barHeight: TabBarView.height)
 
         editor.textDelegate = self
         editor.onOpenFiles = { [weak self] in self?.openFiles($0) }
@@ -52,7 +57,7 @@ final class MainWindowController: NSWindowController, NSTextViewDelegate, NSWind
             tabBar.leadingAnchor.constraint(equalTo: content.leadingAnchor),
             tabBar.trailingAnchor.constraint(equalTo: content.trailingAnchor),
             tabBar.topAnchor.constraint(equalTo: content.topAnchor),
-            tabBar.heightAnchor.constraint(equalToConstant: 32),
+            tabBar.heightAnchor.constraint(equalToConstant: TabBarView.height),
             editor.leadingAnchor.constraint(equalTo: content.leadingAnchor),
             editor.trailingAnchor.constraint(equalTo: content.trailingAnchor),
             editor.topAnchor.constraint(equalTo: tabBar.bottomAnchor),
@@ -76,6 +81,22 @@ final class MainWindowController: NSWindowController, NSTextViewDelegate, NSWind
             window?.makeFirstResponder(textView)
         }
         shownActiveID = activeID
+    }
+
+    func windowWillEnterFullScreen(_ notification: Notification) {
+        tabBar.leavesRoomForWindowButtons = false
+    }
+
+    func windowWillExitFullScreen(_ notification: Notification) {
+        tabBar.leavesRoomForWindowButtons = true
+    }
+
+    func windowDidExitFullScreen(_ notification: Notification) {
+        windowButtons?.place()
+    }
+
+    func windowDidResize(_ notification: Notification) {
+        windowButtons?.place()
     }
 
     /// Ana pencereyi kapatmak uygulamadan çıkmak demek (Ayarlar penceresi açık kalsa bile).
