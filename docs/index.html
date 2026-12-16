@@ -4,10 +4,10 @@
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>ezNote: the notepad that never asks “Save changes?”</title>
-  <meta name="description" content="ezNote is a tabbed plain-text notepad for macOS. Every new tab saves itself, quitting never asks anything, and your tabs come back when you reopen it. Free and open source." />
+  <meta name="description" content="ezNote is a tabbed notepad and Markdown editor for macOS. Every new tab saves itself, quitting never asks anything, and Markdown files are shown formatted while you edit them. Free and open source." />
   <link rel="icon" href="images/icon.png" />
   <meta property="og:title" content="ezNote: the notepad that never asks “Save changes?”" />
-  <meta property="og:description" content="Open a tab, type, quit. Your notes are still there next time. Free, open source, macOS." />
+  <meta property="og:description" content="Open a tab, type, quit. Your notes are still there next time. Markdown files open formatted, ready to edit. Free, open source, macOS." />
   <meta property="og:image" content="https://avvamobile.github.io/AvvaMobile.ezNote/images/ezNote.png" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
@@ -81,6 +81,10 @@
 
     .split { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 32px 48px; align-items: center; margin-top: 36px; }
     .split .shot { margin: 0; }
+    .shot + .split, .split + .split { margin-top: 64px; }
+    .split.flip > .shot { order: 2; }
+    .split h3 { font-size: 23px; margin-bottom: 12px; }
+    .shot.dark { background: #1e1e1e; border-color: #1e1e1e; }
     .split p + p { margin-top: 14px; }
     .split p { color: var(--ink-2); }
 
@@ -93,6 +97,7 @@
     .promise li strong { display: block; color: #fff; font-weight: 600; margin-bottom: 2px; }
     .promise a { color: var(--blue-soft); }
     .promise .src { margin-top: 36px; color: #9fb0c8; font-size: 15px; max-width: 70ch; }
+    .promise kbd { color: var(--ink); }
     .promise code { font: 500 14px/1 ui-monospace, "SF Mono", Menlo, monospace; background: #1c2a40; padding: 2px 6px; border-radius: 4px; color: #e6edf7; }
 
     .dl p { color: var(--ink-2); margin-top: 8px; }
@@ -106,6 +111,7 @@
       body { font-size: 16px; }
       header.hero { padding-top: 44px; }
       .hero-grid, .split { grid-template-columns: 1fr; align-items: start; }
+      .split.flip > .shot { order: 0; }
       .lede { font-size: 18px; }
       dl.rows > div { grid-template-columns: 1fr; gap: 4px; }
       ol.steps, .promise ul { grid-template-columns: 1fr; }
@@ -132,7 +138,7 @@
       <div class="hero-grid">
         <div>
           <h1>The notepad that never asks “Save changes?”</h1>
-          <p class="lede">Open a tab and type. Every note saves itself as you write. Quit whenever you like; your tabs are right where you left them.</p>
+          <p class="lede">Open a tab and type. Every note saves itself as you write. Quit whenever you like; your tabs are right where you left them. Open a Markdown file and it reads like a finished page.</p>
         </div>
         <div class="cta">
           <a class="btn primary" href="https://github.com/AvvaMobile/AvvaMobile.ezNote/releases/latest">
@@ -150,6 +156,49 @@
     </div>
   </header>
 
+  <section id="markdown">
+    <div class="wrap">
+      <h2>Markdown, formatted while you write</h2>
+      <p class="intro">Open any .md file and edit it right where you read it. No preview pane, no switching back and forth.</p>
+      <figure class="shot">
+        <img src="images/markdown.png" width="1840" height="1240" alt="A Markdown file in ezNote with headings, bold text, a task list, a table and a quote, all formatted. The line with the cursor shows its Markdown marks." loading="lazy" />
+      </figure>
+
+      <div class="split">
+        <figure class="shot">
+          <img src="images/table-menu.png" width="1100" height="545" alt="Right-click menu on a table cell: Add Column Left, Add Column Right, Add Row Below, Delete Column and Delete Row." loading="lazy" />
+        </figure>
+        <div>
+          <h3>Tables you can actually edit</h3>
+          <p>Click a cell and type; the columns resize as you go. <kbd>Tab</kbd> moves to the next cell, <kbd>Return</kbd> adds a row.</p>
+          <p>Right-click to add or delete columns and rows. To start a table, type a header like <code>| Drink | Price |</code> and press <kbd>Return</kbd>.</p>
+        </div>
+      </div>
+
+      <div class="split flip">
+        <figure class="shot dark">
+          <img src="images/markdown-dark.png" width="1840" height="1400" alt="A Markdown file in dark mode with a numbered list, a highlighted Swift code block, a table and a task list." loading="lazy" />
+        </figure>
+        <div>
+          <h3>Lists, tasks and code</h3>
+          <p>Tick a checkbox with a click. Lists continue on <kbd>Return</kbd> and indent with <kbd>Tab</kbd>. Code blocks are highlighted, and images stored next to the file show up in place.</p>
+          <p>Right-click any line to turn it into a heading. <kbd>⌘</kbd><kbd>B</kbd> and <kbd>⌘</kbd><kbd>I</kbd> do what you expect. It all works in dark mode too.</p>
+        </div>
+      </div>
+
+      <div class="split">
+        <figure class="shot">
+          <img src="images/markdown-source.png" width="1840" height="1240" alt="The same file shown as raw Markdown source." loading="lazy" />
+        </figure>
+        <div>
+          <h3>The file stays plain Markdown</h3>
+          <p>ezNote only changes how the text looks, never what is saved. Markdown marks appear on the line you are editing and step aside when you leave it.</p>
+          <p>Want to see everything? <kbd>⌘</kbd><kbd>/</kbd> shows the raw source.</p>
+        </div>
+      </div>
+    </div>
+  </section>
+
   <section>
     <div class="wrap">
       <h2>What it does</h2>
@@ -159,7 +208,8 @@
         <div><dt>Quit without a question</dt><dd>Close the window or press <kbd>⌘</kbd><kbd>Q</kbd>. Reopen ezNote and the same tabs come back in the same order, with the same tab selected.</dd></div>
         <div><dt>Quick to close</dt><dd>An empty tab closes silently. A note with text asks once: Save, Delete or Cancel. Delete moves it to the Trash, so nothing is lost by accident.</dd></div>
         <div><dt>Save As when it matters</dt><dd>Give a note a real place and that tab works like a classic editor: a dot marks unsaved changes and <kbd>⌘</kbd><kbd>S</kbd> writes them. Unsaved changes survive a quit and wait for you.</dd></div>
-        <div><dt>Plain text, nothing else</dt><dd>UTF-8, line wrapping, no smart quotes and no auto-correct. Paste rich text and you get plain text.</dd></div>
+        <div><dt>Opens any text file</dt><dd>Notes, Markdown, JSON, source code, config files. Drop them on the window or the Dock icon.</dd></div>
+        <div><dt>Plain text underneath</dt><dd>UTF-8, line wrapping, no smart quotes and no auto-correct. Paste rich text and you get plain text.</dd></div>
         <div><dt>Your font, your size</dt><dd>Any font and size in Settings (<kbd>⌘</kbd><kbd>,</kbd>). Zoom with <kbd>⌘</kbd><kbd>+</kbd> and <kbd>⌘</kbd><kbd>−</kbd>. Find with <kbd>⌘</kbd><kbd>F</kbd>.</dd></div>
       </dl>
     </div>
@@ -199,8 +249,8 @@
         <li><strong>Never hides your notes.</strong> Each note is a plain .txt file in your Documents folder. Open it with any editor, back it up any way you like.</li>
         <li><strong>Never deletes for good.</strong> Deleting a note moves it to the Trash. Only empty notes are removed outright.</li>
         <li><strong>Never overwrites a file you did not save.</strong> Changes to a saved file are written only on <kbd>⌘</kbd><kbd>S</kbd>. Until then they are kept aside, even across a quit.</li>
-        <li><strong>Never talks to the internet.</strong> There is no networking code in the app. No account, no cloud, no analytics.</li>
-        <li><strong>Never changes your text.</strong> No smart quotes, no auto-correct, no formatting. What you type is what is saved.</li>
+        <li><strong>Never talks to the internet.</strong> There is no networking code in the app. No account, no cloud, no analytics. Web links open in your browser, only when you <kbd>⌘</kbd>-click them.</li>
+        <li><strong>Never changes your text.</strong> No smart quotes, no auto-correct. Markdown is formatted on screen only; what you type is what is saved.</li>
       </ul>
       <p class="src">All of this lives in code you can read: the tab and file rules are in <code>Sources/NotepadCore</code>, covered by unit tests. See the <a href="https://github.com/AvvaMobile/AvvaMobile.ezNote">source on GitHub</a>.</p>
     </div>
