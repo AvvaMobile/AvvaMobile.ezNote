@@ -74,7 +74,7 @@ final class FileDropView: NSView {
 }
 
 /// Editör: metin dosyası bırakılınca dosyayı açar; diğer bırakmalar NSTextView'a kalır (yolu metne yazar).
-final class FileDropTextView: NSTextView {
+class FileDropTextView: NSTextView {
     var onOpenFiles: (([URL]) -> Void)?
 
     override func draggingEntered(_ sender: NSDraggingInfo) -> NSDragOperation {

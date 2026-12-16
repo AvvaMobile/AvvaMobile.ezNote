@@ -58,8 +58,16 @@ enum MainMenu {
             findNext,
         ])
 
+        main.addSubmenu("Format", [
+            item("Bold", #selector(MarkdownActions.boldAction(_:)), "b"),
+            item("Italic", #selector(MarkdownActions.italicAction(_:)), "i"),
+            item("Code", #selector(MarkdownActions.codeAction(_:)), "e"),
+        ])
+
         // ⌘= ve Türkçe Q'daki ⌘* da büyütür; onları AppDelegate'teki tuş dinleyicisi yakalar.
         main.addSubmenu("View", [
+            item("Show Markdown Source", #selector(MarkdownActions.toggleSourceAction(_:)), "/"),
+            .separator(),
             item("Zoom In", #selector(NotepadActions.zoomInAction(_:)), "+"),
             item("Zoom Out", #selector(NotepadActions.zoomOutAction(_:)), "-"),
         ])
