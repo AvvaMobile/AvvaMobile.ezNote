@@ -8,7 +8,7 @@ final class TabBarDoubleClickTests: XCTestCase {
     private var newCount = 0
 
     override func setUp() {
-        bar = TabBarView(frame: NSRect(x: 0, y: 0, width: 800, height: 32))
+        bar = TabBarView(frame: NSRect(x: 0, y: 0, width: 800, height: TabBarView.height))
         bar.onNew = { [unowned self] in newCount += 1 }
         let id = UUID()
         bar.update(items: [.init(id: id, title: "Notes", isDirty: false)], activeID: id)
@@ -20,7 +20,7 @@ final class TabBarDoubleClickTests: XCTestCase {
             with: .leftMouseDown, location: .zero, modifierFlags: [], timestamp: 0,
             windowNumber: 0, context: nil, eventNumber: 0, clickCount: count, pressure: 1
         ))
-        try XCTUnwrap(bar.hitTest(NSPoint(x: x, y: 16))).mouseDown(with: event)
+        try XCTUnwrap(bar.hitTest(NSPoint(x: x, y: 24))).mouseDown(with: event)
     }
 
     func testDoubleClickRightOfTabsOpensNewTab() throws {
@@ -29,7 +29,7 @@ final class TabBarDoubleClickTests: XCTestCase {
     }
 
     func testDoubleClickBetweenTabAndPlusOpensNewTab() throws {
-        try click(at: TabBarView.slotOrigin(1) + 1, count: 2)
+        try click(at: TabBarView.windowButtonsWidth + TabBarView.slotOrigin(1) + 1, count: 2)
         XCTAssertEqual(newCount, 1)
     }
 
@@ -39,7 +39,7 @@ final class TabBarDoubleClickTests: XCTestCase {
     }
 
     func testDoubleClickOnTabDoesNotOpenNewTab() throws {
-        try click(at: TabBarView.slotOrigin(0) + 20, count: 2)
+        try click(at: TabBarView.windowButtonsWidth + TabBarView.slotOrigin(0) + 20, count: 2)
         XCTAssertEqual(newCount, 0)
     }
 }
