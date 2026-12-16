@@ -168,4 +168,15 @@ final class MarkdownEditorTests: XCTestCase {
         XCTAssertGreaterThan(view.frame.width, view.tableColumns.values.first!.last!)
         XCTAssertLessThanOrEqual(view.columnWidth, 740)
     }
+
+    func testWideTableUsesTheMarginsBeforeScrolling() throws {
+        let view = try open("x^\n\n| a | b |\n|---|---|\n| \(String(repeating: "uzun ", count: 24)) | d |")
+        controller.window!.setContentSize(NSSize(width: 1200, height: 560))
+        controller.window!.layoutIfNeeded()
+        let table = view.tableColumns.values.first!.last!, available = view.enclosingScrollView!.contentView.bounds.width
+        XCTAssertGreaterThan(table, 740)
+        XCTAssertLessThan(table, available - 72)
+        XCTAssertEqual(view.frame.width, available)
+        XCTAssertEqual(view.textContainerOrigin.x, (available - table) / 2, accuracy: 2)
+    }
 }
