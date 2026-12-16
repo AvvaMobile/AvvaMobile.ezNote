@@ -91,13 +91,13 @@ final class MarkdownTextView: FileDropTextView, NSLayoutManagerDelegate, NSTextS
 
     // MARK: Ölçüler
 
-    /// Metin sütunu ortada durur; pencereye sığmayan tablo yatay kaydırılır.
+    /// Metin ve tablolar birlikte ortalanır; geniş tablo önce kenar boşluğunu kullanır, yine sığmazsa yatay kaydırılır.
     @objc func updateGeometry() {
         guard let clip = enclosingScrollView?.contentView else { return }
         let available = clip.bounds.width
-        let inset = max(Self.margin.width, ((available - Self.maxColumnWidth) / 2).rounded(.down))
-        let column = max(200, available - 2 * inset)
+        let column = max(200, min(Self.maxColumnWidth, available - 2 * Self.margin.width))
         let content = max(column, (tableColumns.values.compactMap(\.last).max() ?? 0) + 2)
+        let inset = max(Self.margin.width, ((available - content) / 2).rounded(.down))
         let container = markdownContainer
         let columnChanged = container.columnWidth != column
         container.columnWidth = column
