@@ -62,6 +62,9 @@ enum MainMenu {
             item("Bold", #selector(MarkdownActions.boldAction(_:)), "b"),
             item("Italic", #selector(MarkdownActions.italicAction(_:)), "i"),
             item("Code", #selector(MarkdownActions.codeAction(_:)), "e"),
+            .separator(),
+            headingMenu(),
+            submenu("Table", [item("Insert Table", #selector(MarkdownActions.insertTableAction(_:))), .separator()] + tableItems()),
         ])
 
         // ⌘= ve Türkçe Q'daki ⌘* da büyütür; onları AppDelegate'teki tuş dinleyicisi yakalar.
@@ -75,6 +78,28 @@ enum MainMenu {
         return main
     }
 
+    /// Format'ta ve metnin sağ tık menüsünde; `tag` başlık düzeyi, 0 düz metin.
+    static func headingMenu() -> NSMenuItem {
+        let items = (0...6).map { level -> NSMenuItem in
+            let item = item(level == 0 ? "Text" : "Heading \(level)", #selector(MarkdownActions.headingAction(_:)))
+            item.tag = level
+            return item
+        }
+        return submenu("Heading", items)
+    }
+
+    /// Format > Table'da ve tablonun sağ tık menüsünde.
+    static func tableItems() -> [NSMenuItem] {
+        [
+            item("Add Column Left", #selector(MarkdownActions.addColumnLeftAction(_:))),
+            item("Add Column Right", #selector(MarkdownActions.addColumnRightAction(_:))),
+            item("Add Row Below", #selector(MarkdownActions.addRowAction(_:))),
+            .separator(),
+            item("Delete Column", #selector(MarkdownActions.deleteColumnAction(_:))),
+            item("Delete Row", #selector(MarkdownActions.deleteRowAction(_:))),
+        ]
+    }
+
     private static func item(_ title: String, _ action: Selector, _ key: String = "", _ mods: NSEvent.ModifierFlags = .command) -> NSMenuItem {
         let item = NSMenuItem(title: title, action: action, keyEquivalent: key)
         item.keyEquivalentModifierMask = mods
@@ -84,10 +109,14 @@ enum MainMenu {
 
 private extension NSMenu {
     func addSubmenu(_ title: String, _ items: [NSMenuItem]) {
-        let sub = NSMenu(title: title)
-        items.forEach(sub.addItem)
-        let holder = NSMenuItem(title: title, action: nil, keyEquivalent: "")
-        holder.submenu = sub
-        addItem(holder)
+        addItem(submenu(title, items))
     }
+}
+
+private func submenu(_ title: String, _ items: [NSMenuItem]) -> NSMenuItem {
+    let sub = NSMenu(title: title)
+    items.forEach(sub.addItem)
+    let holder = NSMenuItem(title: title, action: nil, keyEquivalent: "")
+    holder.submenu = sub
+    return holder
 }

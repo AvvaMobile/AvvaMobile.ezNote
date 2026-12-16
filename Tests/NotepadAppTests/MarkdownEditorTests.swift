@@ -179,4 +179,123 @@ final class MarkdownEditorTests: XCTestCase {
         XCTAssertEqual(view.frame.width, available)
         XCTAssertEqual(view.textContainerOrigin.x, (available - table) / 2, accuracy: 2)
     }
+
+    func testEnterAfterHeaderBuildsTheTable() throws {
+        let view = try open("^")
+        type("| Ad | Fiyat |\nElma\n5", in: view)
+        XCTAssertEqual(view.string, "| Ad | Fiyat |\n|---|---|\n| Elma |  |\n| 5 |  |")
+    }
+
+    func testEnterAfterHandWrittenDelimiterAddsRow() throws {
+        let view = try open("| a | b |\n|---|---|^")
+        type("\nc", in: view)
+        XCTAssertEqual(view.string, "| a | b |\n|---|---|\n| c |  |")
+    }
+
+    func testColumnCommands() throws {
+        let view = try open("| a | b |\r\n|:--|--:|\r\n| c^ | d |\r\n| e |\r\nson")
+        view.addColumnRightAction(nil)
+        type("X", in: view)
+        XCTAssertEqual(view.string, "| a |  | b |\r\n|:--|---|--:|\r\n| c | X | d |\r\n| e |  |\r\nson")
+        view.deleteColumnAction(nil)
+        XCTAssertEqual(view.string, "| a | b |\r\n|:--|--:|\r\n| c | d |\r\n| e |\r\nson")
+        view.undoManager!.undo()
+        XCTAssertEqual(view.string, "| a | b |\r\n|:--|--:|\r\n| c | d |\r\n| e |\r\nson")
+        view.setSelectedRange(NSRange(location: 2, length: 0))
+        view.addColumnLeftAction(nil)
+        type("Y", in: view)
+        XCTAssertTrue(view.string.hasPrefix("| Y | a | b |"), view.string)
+    }
+
+    func testRowCommands() throws {
+        let view = try open("| a^ | b |\n|---|---|\n| c | d |\nson")
+        view.addRowAction(nil)
+        type("n", in: view)
+        XCTAssertEqual(view.string, "| a | b |\n|---|---|\n| n |  |\n| c | d |\nson")
+        view.deleteRowAction(nil)
+        XCTAssertEqual(view.string, "| a | b |\n|---|---|\n| c | d |\nson")
+        XCTAssertEqual(view.selectedRange().location, 2)
+    }
+
+    func testInsertTable() throws {
+        let table = "|  |  |  |\n|---|---|---|\n|  |  |  |"
+        var view = try open("^")
+        view.insertTableAction(nil)
+        type("Ad", in: view)
+        XCTAssertEqual(view.string, "| Ad |  |  |\n|---|---|---|\n|  |  |  |\n")
+        view = try open("me^tin\nson", name: "b.md")
+        view.insertTableAction(nil)
+        XCTAssertEqual(view.string, "metin\n\n" + table + "\n\nson")
+        view = try open("a\n^\n\nson", name: "c.md")
+        view.insertTableAction(nil)
+        XCTAssertEqual(view.string, "a\n" + table + "\n\nson")
+    }
+
+    func testTableMenuFollowsTheCaret() throws {
+        let view = try open("x^\n\n| a | b |\n|---|---|\n| c | d |")
+        func enabled() -> [String] { MainMenu.tableItems().filter { !$0.isSeparatorItem && view.validateMenuItem($0) }.map(\.title) }
+        XCTAssertEqual(enabled(), [])
+        controller.window!.layoutIfNeeded()
+        let manager = view.layoutManager as! MarkdownLayoutManager
+        let row = manager.lineRect(at: view.blocks[2].lastLine.location), columns = view.tableColumns.values.first!
+        XCTAssertFalse(view.selectCell(at: NSPoint(x: 5, y: 2)))
+        XCTAssertTrue(view.selectCell(at: NSPoint(x: columns[1] + 16, y: row.midY)))
+        XCTAssertEqual(enabled(), ["Add Column Left", "Add Column Right", "Add Row Below", "Delete Column", "Delete Row"])
+        view.deleteColumnAction(nil)
+        XCTAssertEqual(view.string, "x\n\n| a |\n|---|\n| c |")
+        XCTAssertFalse(enabled().contains("Delete Column"))
+        view.setSelectedRange(NSRange(location: 5, length: 0))
+        XCTAssertFalse(enabled().contains("Delete Row"))
+    }
+
+    func testHeadingConversion() throws {
+        let view = try open("met^in\n- [ ] iş\n\n```\nkod\n```")
+        view.setHeading(2)
+        XCTAssertEqual(view.string, "## metin\n- [ ] iş\n\n```\nkod\n```")
+        XCTAssertEqual(view.selectedRange().location, 6)
+        view.setHeading(1)
+        XCTAssertTrue(view.string.hasPrefix("# metin\n"))
+        view.setHeading(0)
+        XCTAssertTrue(view.string.hasPrefix("metin\n"))
+        XCTAssertEqual(view.selectedRange().location, 3)
+        view.selectAll(nil)
+        view.setHeading(3)
+        XCTAssertEqual(view.string, "### metin\n### iş\n\n```\nkod\n```")
+    }
+
+    func testHeadingInEmptyDocument() throws {
+        let view = try open("^")
+        view.setHeading(1)
+        type("Baş", in: view)
+        XCTAssertEqual(view.string, "# Baş")
+    }
+
+    func testContextMenuMatchesTheClickedBlock() throws {
+        let view = try open("# a\n\n| a |\n|---|\n| c |\n\n```\nkod\n```\nson^")
+        controller.window!.layoutIfNeeded()
+        let manager = view.layoutManager as! MarkdownLayoutManager
+        func titles(_ block: Int) -> [String] {
+            view.contextItems(at: NSPoint(x: 16, y: manager.lineRect(at: view.blocks[block].range.location).midY)).map(\.title)
+        }
+        XCTAssertEqual(titles(0), ["Heading"])
+        let checked = MainMenu.headingMenu().submenu!.items.filter { view.validateMenuItem($0) && $0.state == .on }
+        XCTAssertEqual(checked.map(\.title), ["Heading 1"])
+        XCTAssertEqual(titles(2).first, "Add Column Left")
+        XCTAssertEqual(titles(4), [])
+    }
+
+    func testRightClickMenuStartsWithOurCommands() throws {
+        let view = try open("metin\n\n| a |\n|---|\n| c |\n\nson^")
+        controller.window!.layoutIfNeeded()
+        let manager = view.layoutManager as! MarkdownLayoutManager
+        func firstTitle(_ block: Int) throws -> String? {
+            let y = manager.lineRect(at: view.blocks[block].range.location).midY
+            let point = view.convert(NSPoint(x: view.textContainerOrigin.x + 16, y: view.textContainerOrigin.y + y), to: nil)
+            let event = try XCTUnwrap(NSEvent.mouseEvent(with: .rightMouseDown, location: point, modifierFlags: [], timestamp: 0,
+                                                         windowNumber: controller.window!.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1))
+            return view.menu(for: event)?.items.first?.title
+        }
+        XCTAssertEqual(try firstTitle(0), "Heading")
+        XCTAssertEqual(try firstTitle(2), "Add Column Left")
+    }
 }
