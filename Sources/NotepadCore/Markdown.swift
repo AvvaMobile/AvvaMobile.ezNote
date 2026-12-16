@@ -149,6 +149,49 @@ public enum Markdown {
         return (pipes, cells)
     }
 
+    /// Satıra `column` sırasında boş hücre ekler; kısa satır önce tamamlanır. Diğer hücrelerin yazılışı değişmez.
+    public static func addingColumn(to line: String, at column: Int, isDelimiter: Bool) -> String {
+        let blank = isDelimiter ? "---" : "  "
+        var parts = segments(line)
+        while parts.count < column { parts.append(blank) }
+        parts.insert(blank, at: column)
+        return "|" + parts.joined(separator: "|") + "|"
+    }
+
+    public static func removingColumn(from line: String, at column: Int) -> String {
+        var parts = segments(line)
+        guard column < parts.count else { return line }
+        parts.remove(at: column)
+        return "|" + parts.joined(separator: "|") + "|"
+    }
+
+    /// Boruların arasındaki ham metin, boşluklarıyla.
+    private static func segments(_ line: String) -> [String] {
+        let text = line as NSString
+        let (pipes, cells) = cells(in: text, line: NSRange(location: 0, length: text.length))
+        return cells.indices.map { k in
+            let end = k + 1 < pipes.count ? pipes[k + 1] : text.length
+            return text.substring(with: NSRange(location: pipes[k] + 1, length: end - pipes[k] - 1))
+        }
+    }
+
+    public static func emptyRow(columns: Int) -> String {
+        "|" + String(repeating: "  |", count: columns)
+    }
+
+    public static func delimiterRow(columns: Int) -> String {
+        "|" + String(repeating: "---|", count: columns)
+    }
+
+    /// "| Ad | Fiyat |" gibi bir başlık satırıysa sütun sayısı.
+    public static func headerColumns(_ line: String) -> Int? {
+        let trimmed = line.trimmingCharacters(in: .whitespaces)
+        guard line.hasPrefix("|"), trimmed.hasSuffix("|"), !trimmed.hasSuffix("\\|") else { return nil }
+        let text = line as NSString
+        let cells = cells(in: text, line: NSRange(location: 0, length: text.length)).cells
+        return cells.contains { !text.substring(with: $0).isBlank } ? cells.count : nil
+    }
+
     /// Enter'dan sonra yeni maddenin işareti: numara artar, görev kutusu boş gelir.
     public static func nextMarker(after marker: String) -> String {
         let indent = marker.prefix { $0 == " " || $0 == "\t" }

@@ -7,6 +7,13 @@ import NotepadCore
     func italicAction(_ sender: Any?)
     func codeAction(_ sender: Any?)
     func toggleSourceAction(_ sender: Any?)
+    func headingAction(_ sender: NSMenuItem)
+    func insertTableAction(_ sender: Any?)
+    func addColumnLeftAction(_ sender: Any?)
+    func addColumnRightAction(_ sender: Any?)
+    func addRowAction(_ sender: Any?)
+    func deleteColumnAction(_ sender: Any?)
+    func deleteRowAction(_ sender: Any?)
 }
 
 /// Markdown'ı yerinde biçimli gösterir. Metin hep ham Markdown'dır; işaretler yalnız imlecin satırında görünür.
@@ -391,8 +398,13 @@ final class MarkdownTextView: FileDropTextView, NSLayoutManagerDelegate, NSTextS
         case .quote where index > line.location:
             if line.length <= 2 { return replace(line, "", caret: line.location) }
             insertText("\n> ", replacementRange: selection)
-        case .table where tableRow(at: index) != nil:
+        case .table where tableRow(at: index) != nil || index == NSMaxRange(block.lines[1]):
             addTableRow(block, after: index)
+        case .text where index == NSMaxRange(line):
+            // Başlık satırında Enter ayraç satırını ve ilk boş satırı kendisi ekler.
+            guard let columns = Markdown.headerColumns(text.substring(with: line)), !isAfterPipeLine(block) else { return super.insertNewline(sender) }
+            let start = "\n" + Markdown.delimiterRow(columns: columns) + "\n"
+            replace(selection, start + Markdown.emptyRow(columns: columns), caret: index + (start as NSString).length + 2)
         default:
             super.insertNewline(sender)
         }
@@ -405,7 +417,12 @@ final class MarkdownTextView: FileDropTextView, NSLayoutManagerDelegate, NSTextS
             return replace(line, "", caret: line.location)
         }
         let end = NSMaxRange(line)
-        replace(NSRange(location: end, length: 0), "\n|" + String(repeating: "  |", count: cells(block, 0).count), caret: end + 3)
+        replace(NSRange(location: end, length: 0), "\n" + Markdown.emptyRow(columns: cells(block, 0).count), caret: end + 3)
+    }
+
+    private func isAfterPipeLine(_ block: MarkdownBlock) -> Bool {
+        guard block.range.location > 0, let previous = self.block(at: block.range.location - 1) else { return false }
+        return text.substring(with: previous.lastLine).hasPrefix("|")
     }
 
     override func deleteBackward(_ sender: Any?) {
@@ -486,7 +503,173 @@ final class MarkdownTextView: FileDropTextView, NSLayoutManagerDelegate, NSTextS
         scrollRangeToVisible(selectedRange())
     }
 
+    // MARK: Başlık
+
+    /// Seçimin değdiği, başlığa çevrilebilen bloklar (tablo, kod, görsel ve çizgi hariç).
+    private var headingTargets: [MarkdownBlock] {
+        guard !showsSource, !isStale else { return [] }
+        let selection = selectedRange()
+        let touched = selection.length == 0 ? [block(at: selection.location)].compactMap { $0 } : blocks.filter { NSIntersectionRange($0.range, selection).length > 0 }
+        return touched.filter {
+            switch $0.kind {
+            case .text, .heading, .list, .quote: true
+            case .blank: touched.count == 1
+            default: false
+            }
+        }
+    }
+
+    private func markerLength(_ block: MarkdownBlock) -> Int {
+        if case .list(_, let marker, _, _, _) = block.kind { return marker }
+        return Markdown.markerLength(of: text.substring(with: block.firstLine))
+    }
+
+    /// Satırın başındaki işareti (başlık, madde, alıntı) seçilen düzeyle değiştirir.
+    @objc func headingAction(_ sender: NSMenuItem) {
+        setHeading(sender.tag)
+    }
+
+    func setHeading(_ level: Int) {
+        let targets = headingTargets
+        guard let first = targets.first, let last = targets.last else {
+            // Boş belge ya da sondaki boş satır.
+            if level > 0, !showsSource, selectedRange().location == text.length { insertText(String(repeating: "#", count: level) + " ", replacementRange: selectedRange()) }
+            return
+        }
+        let selection = selectedRange(), start = first.range.location, marker = level == 0 ? "" : String(repeating: "#", count: level) + " "
+        let range = NSRange(location: start, length: NSMaxRange(last.lastLine) - start)
+        let result = NSMutableString(string: text.substring(with: range))
+        for block in targets.reversed() {
+            result.replaceCharacters(in: NSRange(location: block.range.location - start, length: markerLength(block)), with: marker)
+        }
+        let caret = start + (marker as NSString).length + max(0, selection.location - start - markerLength(first))
+        guard result as String != text.substring(with: range) else { return }
+        replace(range, result as String)
+        if selection.length == 0 { moveCaret(to: caret) } else { setSelectedRange(NSRange(location: start, length: result.length)) }
+    }
+
+    /// Seçili blokların ortak düzeyi; menüde işaretlenir.
+    private var currentHeading: Int? {
+        let levels = Set(headingTargets.map { block -> Int in
+            switch block.kind {
+            case .heading(let level): level
+            case .text, .blank: 0
+            default: -1
+            }
+        })
+        return levels.count == 1 ? levels.first : nil
+    }
+
+    // MARK: Tablo komutları
+
+    private var currentCell: (row: TableRow, column: Int)? {
+        let index = selectedRange().location
+        guard let row = tableRow(at: index), row.index != 1, !row.cells.isEmpty else { return nil }
+        return (row, row.cells.lastIndex { $0.location <= index } ?? 0)
+    }
+
+    /// Tablonun satırlarını tek geri alma adımında değiştirir, imleci `row`/`column` hücresine koyar.
+    private func rewrite(_ block: MarkdownBlock, row: Int, column: Int, _ change: (_ line: String, _ isDelimiter: Bool) -> String) {
+        let start = block.range.location
+        let range = NSRange(location: start, length: NSMaxRange(block.lastLine) - start)
+        let result = NSMutableString(string: text.substring(with: range))
+        for (i, line) in block.lines.enumerated().reversed() {
+            result.replaceCharacters(in: NSRange(location: line.location - start, length: line.length), with: change(text.substring(with: line), i == 1))
+        }
+        replace(range, result as String)
+        guard let table = self.block(at: start), row < table.lines.count else { return }
+        let cells = cells(table, row)
+        if !cells.isEmpty { moveCaret(to: cells[min(column, cells.count - 1)].location) }
+    }
+
+    private func addColumn(offset: Int) {
+        guard let (row, column) = currentCell else { return }
+        rewrite(row.block, row: row.index, column: column + offset) { Markdown.addingColumn(to: $0, at: column + offset, isDelimiter: $1) }
+    }
+
+    @objc func addColumnLeftAction(_ sender: Any?) { addColumn(offset: 0) }
+    @objc func addColumnRightAction(_ sender: Any?) { addColumn(offset: 1) }
+
+    @objc func deleteColumnAction(_ sender: Any?) {
+        guard let (row, column) = currentCell else { return }
+        rewrite(row.block, row: row.index, column: column) { line, _ in Markdown.removingColumn(from: line, at: column) }
+    }
+
+    @objc func addRowAction(_ sender: Any?) {
+        guard let (row, _) = currentCell else { return }
+        let end = NSMaxRange(row.block.lines[max(1, row.index)])
+        replace(NSRange(location: end, length: 0), "\n" + Markdown.emptyRow(columns: cells(row.block, 0).count), caret: end + 3)
+    }
+
+    /// Satırı önündeki satır sonuyla siler; imleç üstteki satıra geçer.
+    @objc func deleteRowAction(_ sender: Any?) {
+        guard let (row, column) = currentCell, row.index > 1 else { return }
+        let above = row.block.lines[row.index - 1], line = row.block.lines[row.index]
+        let target = cells(row.block, row.index == 2 ? 0 : row.index - 1)
+        replace(NSRange(location: NSMaxRange(above), length: NSMaxRange(line) - NSMaxRange(above)), "", caret: target[min(column, target.count - 1)].location)
+    }
+
+    /// Boş satıra, yoksa imlecin bloğunun altına üç sütunlu boş tablo koyar.
+    @objc func insertTableAction(_ sender: Any?) {
+        var start = 0, end = 0, contentsEnd = 0
+        text.getLineStart(&start, end: &end, contentsEnd: &contentsEnd, for: NSRange(location: selectedRange().location, length: 0))
+        if let block = blockEnding(at: selectedRange().location) {
+            start = block.range.location
+            contentsEnd = NSMaxRange(block.lastLine)
+            end = NSMaxRange(block.range)
+        }
+        let isBlank = text.substring(with: NSRange(location: start, length: contentsEnd - start)).allSatisfy(\.isWhitespace)
+        var nextEnd = 0
+        if end < text.length { text.getLineStart(nil, end: nil, contentsEnd: &nextEnd, for: NSRange(location: end, length: 0)) }
+        let needsGap = end == contentsEnd || nextEnd > end
+        let range = isBlank ? NSRange(location: start, length: contentsEnd - start) : NSRange(location: contentsEnd, length: 0)
+        let prefix = isBlank ? "" : "\n\n"
+        let table = [Markdown.emptyRow(columns: 3), Markdown.delimiterRow(columns: 3), Markdown.emptyRow(columns: 3)].joined(separator: "\n")
+        replace(range, prefix + table + (needsGap ? "\n" : ""), caret: range.location + (prefix as NSString).length + 2)
+    }
+
+    /// Sağ tıklanan yere göre menünün başına tablo ya da başlık komutları gelir.
+    override func menu(for event: NSEvent) -> NSMenu? {
+        let point = convert(event.locationInWindow, from: nil)
+        let commands = contextItems(at: NSPoint(x: point.x - textContainerOrigin.x, y: point.y - textContainerOrigin.y))
+        guard let menu = super.menu(for: event) else { return nil }
+        if !commands.isEmpty {
+            for item in (commands + [.separator()]).reversed() { menu.insertItem(item, at: 0) }
+        }
+        return menu
+    }
+
+    /// İmleci tıklanan yere taşır (seçimin içine tıklandıysa seçim kalır) ve oraya uyan komutları döner.
+    func contextItems(at point: NSPoint) -> [NSMenuItem] {
+        guard !showsSource else { return [] }
+        if selectCell(at: point) { return MainMenu.tableItems() }
+        if let index = character(at: point), !NSLocationInRange(index, selectedRange()) {
+            setSelectedRange(NSRange(location: index, length: 0))
+        }
+        return headingTargets.isEmpty ? [] : [MainMenu.headingMenu()]
+    }
+
+    /// Noktadaki hücreye imleci koyar; nokta tabloda değilse `false`.
+    func selectCell(at point: NSPoint) -> Bool {
+        guard !showsSource, let index = character(at: point), let block = block(at: index), block.kind == .table,
+              let width = tableColumns[block.range.location]?.last, point.x >= 0, point.x <= width,
+              let manager = layoutManager as? MarkdownLayoutManager,
+              point.y >= manager.lineRect(at: block.range.location).minY, point.y <= manager.lineRect(at: block.lastLine.location).maxY else { return false }
+        setSelectedRange(NSRange(location: index, length: 0))
+        return currentCell != nil
+    }
+
     override func validateMenuItem(_ item: NSMenuItem) -> Bool {
+        switch item.action {
+        case #selector(addColumnLeftAction), #selector(addColumnRightAction), #selector(addRowAction): return currentCell != nil
+        case #selector(deleteColumnAction): return currentCell.map { cells($0.row.block, 0).count > 1 } ?? false
+        case #selector(deleteRowAction): return currentCell.map { $0.row.index > 1 } ?? false
+        case #selector(insertTableAction): return true
+        case #selector(headingAction):
+            item.state = currentHeading == item.tag ? .on : .off
+            return !headingTargets.isEmpty || (!showsSource && selectedRange().location == text.length && currentCell == nil)
+        default: break
+        }
         if item.action == #selector(toggleSourceAction) {
             item.state = showsSource ? .on : .off
             return true
