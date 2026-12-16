@@ -277,11 +277,11 @@ final class MarkdownEditorTests: XCTestCase {
         func titles(_ block: Int) -> [String] {
             view.contextItems(at: NSPoint(x: 16, y: manager.lineRect(at: view.blocks[block].range.location).midY)).map(\.title)
         }
-        XCTAssertEqual(titles(0), ["Heading"])
+        XCTAssertEqual(titles(0), ["Heading", "Insert Table"])
         let checked = MainMenu.headingMenu().submenu!.items.filter { view.validateMenuItem($0) && $0.state == .on }
         XCTAssertEqual(checked.map(\.title), ["Heading 1"])
         XCTAssertEqual(titles(2).first, "Add Column Left")
-        XCTAssertEqual(titles(4), [])
+        XCTAssertEqual(titles(4), ["Insert Table"])
     }
 
     func testRightClickMenuStartsWithOurCommands() throws {

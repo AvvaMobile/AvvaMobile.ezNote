@@ -64,7 +64,7 @@ enum MainMenu {
             item("Code", #selector(MarkdownActions.codeAction(_:)), "e"),
             .separator(),
             headingMenu(),
-            submenu("Table", [item("Insert Table", #selector(MarkdownActions.insertTableAction(_:))), .separator()] + tableItems()),
+            submenu("Table", [insertTableItem(), .separator()] + tableItems()),
         ])
 
         // ⌘= ve Türkçe Q'daki ⌘* da büyütür; onları AppDelegate'teki tuş dinleyicisi yakalar.
@@ -86,6 +86,10 @@ enum MainMenu {
             return item
         }
         return submenu("Heading", items)
+    }
+
+    static func insertTableItem() -> NSMenuItem {
+        item("Insert Table", #selector(MarkdownActions.insertTableAction(_:)))
     }
 
     /// Format > Table'da ve tablonun sağ tık menüsünde.

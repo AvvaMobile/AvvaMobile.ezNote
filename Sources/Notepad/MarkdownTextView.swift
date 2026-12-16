@@ -646,7 +646,7 @@ final class MarkdownTextView: FileDropTextView, NSLayoutManagerDelegate, NSTextS
         if let index = character(at: point), !NSLocationInRange(index, selectedRange()) {
             setSelectedRange(NSRange(location: index, length: 0))
         }
-        return headingTargets.isEmpty ? [] : [MainMenu.headingMenu()]
+        return (headingTargets.isEmpty ? [] : [MainMenu.headingMenu()]) + [MainMenu.insertTableItem()]
     }
 
     /// Noktadaki hücreye imleci koyar; nokta tabloda değilse `false`.
