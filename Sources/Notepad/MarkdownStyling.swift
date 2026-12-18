@@ -98,7 +98,8 @@ extension MarkdownTextView {
             inline(line, marksVisible: active)
         case .heading(let level):
             let headingSize = size * [2.0, 1.55, 1.28, 1.12, 1.0, 0.92][level - 1]
-            set(bodyFont(headingSize, weight: level < 3 ? .bold : .semibold), paragraph(before: level < 3 ? 10 : 6, after: 4, lineHeight: headingSize * 1.3))
+            let (before, after): (CGFloat, CGFloat) = level == 1 ? (28, 10) : level == 2 ? (22, 8) : (16, 6)
+            set(bodyFont(headingSize, weight: level < 3 ? .bold : .semibold), paragraph(before: before, after: after, lineHeight: headingSize * 1.3))
             styleAfterMarker()
         case .quote:
             set(bodyFont(size), paragraph(first: 18, head: 18, lineHeight: size * 1.5))
