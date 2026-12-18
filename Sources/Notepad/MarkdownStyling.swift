@@ -20,6 +20,11 @@ extension MarkdownTextView {
         (regex("(?<![:\"])//[^\\n]*|(?m)^\\s*#[^\\n]*"), .secondaryLabelColor),
     ]
 
+    /// Gövde metni başlıklardan bir ton açık; başlıklar tam renkte öne çıkar.
+    static let bodyColor = NSColor(name: nil) { appearance in
+        appearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua ? NSColor(white: 0.80, alpha: 1) : NSColor(white: 0.25, alpha: 1)
+    }
+
     private var storage: NSTextStorage { textStorage! }
 
     func bodyFont(_ size: CGFloat, weight: NSFont.Weight = .regular) -> NSFont {
@@ -45,9 +50,9 @@ extension MarkdownTextView {
         return style
     }
 
-    private func attributes(_ font: NSFont, _ paragraph: NSParagraphStyle) -> [NSAttributedString.Key: Any] {
+    private func attributes(_ font: NSFont, _ paragraph: NSParagraphStyle, color: NSColor = bodyColor) -> [NSAttributedString.Key: Any] {
         let offset = max(0, (paragraph.minimumLineHeight - (font.ascender - font.descender + font.leading)) / 2)
-        return [.font: font, .foregroundColor: NSColor.textColor, .paragraphStyle: paragraph, .baselineOffset: offset]
+        return [.font: font, .foregroundColor: color, .paragraphStyle: paragraph, .baselineOffset: offset]
     }
 
     var bodyAttributes: [NSAttributedString.Key: Any] {
@@ -83,7 +88,9 @@ extension MarkdownTextView {
 
     func style(_ block: MarkdownBlock) {
         let active = isActive(block), line = block.firstLine, size = bodySize
-        func set(_ font: NSFont, _ paragraph: NSParagraphStyle) { storage.setAttributes(attributes(font, paragraph), range: block.range) }
+        func set(_ font: NSFont, _ paragraph: NSParagraphStyle, color: NSColor = Self.bodyColor) {
+            storage.setAttributes(attributes(font, paragraph, color: color), range: block.range)
+        }
         func styleAfterMarker() {
             let length = Markdown.markerLength(of: text.substring(with: line))
             mark(NSRange(location: line.location, length: length), visible: active)
@@ -99,7 +106,7 @@ extension MarkdownTextView {
         case .heading(let level):
             let headingSize = size * [2.0, 1.55, 1.28, 1.12, 1.0, 0.92][level - 1]
             let (before, after): (CGFloat, CGFloat) = level == 1 ? (28, 10) : level == 2 ? (22, 8) : (16, 6)
-            set(bodyFont(headingSize, weight: level < 3 ? .bold : .semibold), paragraph(before: before, after: after, lineHeight: headingSize * 1.3))
+            set(bodyFont(headingSize, weight: level < 3 ? .bold : .semibold), paragraph(before: before, after: after, lineHeight: headingSize * 1.3), color: .textColor)
             styleAfterMarker()
         case .quote:
             set(bodyFont(size), paragraph(first: 18, head: 18, lineHeight: size * 1.5))
