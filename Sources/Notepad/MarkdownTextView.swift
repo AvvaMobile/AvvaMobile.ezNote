@@ -257,7 +257,8 @@ final class MarkdownTextView: FileDropTextView, NSLayoutManagerDelegate, NSTextS
         var changed = Array(UnsafeBufferPointer(start: properties, count: range.length)), hasRole = false
         for i in 0..<range.length {
             guard let role = role(at: characterIndexes[i]) else { continue }
-            changed[i] = role == .hide ? .null : .controlCharacter
+            // Gizli glyph de satırında kalır (sıfır genişlik); .null olsa önceki satıra kayar, paragraf boşluğu kaybolur.
+            changed[i] = .controlCharacter
             hasRole = true
         }
         guard hasRole else { return 0 }
@@ -266,7 +267,11 @@ final class MarkdownTextView: FileDropTextView, NSLayoutManagerDelegate, NSTextS
     }
 
     func layoutManager(_ manager: NSLayoutManager, shouldUse action: NSLayoutManager.ControlCharacterAction, forControlCharacterAt index: Int) -> NSLayoutManager.ControlCharacterAction {
-        role(at: index) == .advance ? .whitespace : action
+        switch role(at: index) {
+        case .advance: .whitespace
+        case .hide: .zeroAdvancement
+        case nil: action
+        }
     }
 
     func layoutManager(_ manager: NSLayoutManager, boundingBoxForControlGlyphAt glyph: Int, for container: NSTextContainer, proposedLineFragment rect: NSRect,
