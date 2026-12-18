@@ -248,6 +248,17 @@ final class MarkdownEditorTests: XCTestCase {
         XCTAssertFalse(enabled().contains("Delete Row"))
     }
 
+    func testHiddenHeadingMarksKeepSpaceAbove() throws {
+        let view = try open("^x\n## B\n")
+        let layout = try XCTUnwrap(view.layoutManager)
+        layout.ensureLayout(for: try XCTUnwrap(view.textContainer))
+        let b = (view.string as NSString).range(of: "B").location
+        XCTAssertTrue(isHidden(view, b - 1))
+        let style = try XCTUnwrap(view.textStorage!.attribute(.paragraphStyle, at: b, effectiveRange: nil) as? NSParagraphStyle)
+        let line = layout.lineFragmentRect(forGlyphAt: layout.glyphIndexForCharacter(at: b), effectiveRange: nil)
+        XCTAssertGreaterThanOrEqual(line.height, style.minimumLineHeight + style.paragraphSpacingBefore)
+    }
+
     func testHeadingConversion() throws {
         let view = try open("met^in\n- [ ] iş\n\n```\nkod\n```")
         view.setHeading(2)
