@@ -12,6 +12,11 @@ public final class TabDocument {
     public var untitledNumber: Int
     /// Dosyanın son okunduğu ya da yazıldığı andaki değişiklik tarihi; dışarıdan değişikliği fark etmek için.
     public var fileModDate: Date?
+    /// Dosya başka bir uygulamada değişti ve kullanıcı henüz Reload ya da Keep Mine demedi; şerit bunu gösterir.
+    public var diskChanged = false
+
+    /// Bizde diske yazılmamış değişiklik var mı: temp notta henüz yazılmamış metin, dosya sekmesinde kaydedilmemiş değişiklik.
+    public var hasLocalChanges: Bool { kind.isTemp ? needsFlush : isDirty }
 
     public var title: String {
         TabTitle.make(text: text, kind: kind, untitledNumber: untitledNumber)

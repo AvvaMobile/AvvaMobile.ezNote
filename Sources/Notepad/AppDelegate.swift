@@ -6,6 +6,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var windowController: MainWindowController?
     private let fontStore = FontSettingsStore()
     private lazy var fontModel = FontModel(settings: fontStore.load())
+    private let reloadStore = AutoReloadStore()
+    private lazy var reloadModel = ReloadModel(autoReload: reloadStore.load())
     private var settingsWindow: NSWindow?
     private let lastAppNameKey = "lastAppName"
     /// Dock'a bırakılıp uygulamayı başlatan dosyalar; pencere kurulunca açılır.
@@ -22,6 +24,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         installZoomKeys()
 
         let workspace = Workspace(paths: .live())
+        workspace.autoReload = reloadModel.autoReload
         do {
             try workspace.restore()
         } catch {
@@ -33,6 +36,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         fontModel.onChange = { [weak self] settings in
             self?.fontStore.save(settings)
             self?.windowController?.editor.apply(settings)
+        }
+        reloadModel.onChange = { [weak self] on in
+            self?.reloadStore.save(on)
+            guard let workspace = self?.windowController?.workspace else { return }
+            workspace.autoReload = on
+            workspace.reloadChangedFiles()
         }
         windowController = controller
         controller.showWindow(nil)
@@ -68,7 +77,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         return alert.runModal() == .alertSecondButtonReturn ? .terminateNow : .terminateCancel
     }
 
-    /// Başka bir uygulamada değişen ve bizde değişmemiş dosyaları yeniden okur.
+    /// İzleyicinin kaçırabileceği değişiklikler için (ör. silinip yeniden oluşturulan dosya) öne gelince de bakılır.
     func applicationDidBecomeActive(_ notification: Notification) {
         windowController?.workspace.reloadChangedFiles()
     }
@@ -103,7 +112,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     @objc func showSettingsAction(_ sender: Any?) {
         if settingsWindow == nil {
-            let window = NSWindow(contentViewController: NSHostingController(rootView: SettingsView(model: fontModel)))
+            let window = NSWindow(contentViewController: NSHostingController(rootView: SettingsView(model: fontModel, reload: reloadModel)))
             window.title = "Settings"
             window.styleMask = [.titled, .closable]
             window.isReleasedWhenClosed = false
