@@ -4,6 +4,9 @@ import NotepadCore
 final class MainWindowController: NSWindowController, NSTextViewDelegate, NSWindowDelegate {
     let workspace: Workspace
     private let tabBar = TabBarView()
+    let diskBar = DiskChangeBar()
+    private var diskBarHeight: NSLayoutConstraint!
+    private lazy var watcher = FileWatcher { [weak self] in self?.workspace.reloadChangedFiles() }
     private var windowButtons: WindowButtons?
     let editor: EditorView
     private var shownActiveID: UUID?
@@ -40,6 +43,8 @@ final class MainWindowController: NSWindowController, NSTextViewDelegate, NSWind
         tabBar.onClose = { [weak self] in self?.closeTab($0) }
         tabBar.onNew = { [weak self] in self?.newTabAction(nil) }
         tabBar.onMove = { [weak self] in self?.workspace.move($0, to: $1) }
+        diskBar.onReload = { [weak self] in self?.reloadFromDisk() }
+        diskBar.onKeep = { [weak self] in self?.keepMine() }
         workspace.onChange = { [weak self] in self?.sync() }
         sync()
     }
@@ -49,7 +54,9 @@ final class MainWindowController: NSWindowController, NSTextViewDelegate, NSWind
     private func layout(in window: NSWindow) {
         let content = FileDropView()
         content.onOpenFiles = { [weak self] in self?.openFiles($0) }
-        for view in [tabBar, editor] as [NSView] {
+        diskBarHeight = diskBar.heightAnchor.constraint(equalToConstant: 0)
+        diskBar.isHidden = true
+        for view in [tabBar, diskBar, editor] as [NSView] {
             view.translatesAutoresizingMaskIntoConstraints = false
             content.addSubview(view)
         }
@@ -58,9 +65,13 @@ final class MainWindowController: NSWindowController, NSTextViewDelegate, NSWind
             tabBar.trailingAnchor.constraint(equalTo: content.trailingAnchor),
             tabBar.topAnchor.constraint(equalTo: content.topAnchor),
             tabBar.heightAnchor.constraint(equalToConstant: TabBarView.height),
+            diskBar.leadingAnchor.constraint(equalTo: content.leadingAnchor),
+            diskBar.trailingAnchor.constraint(equalTo: content.trailingAnchor),
+            diskBar.topAnchor.constraint(equalTo: tabBar.bottomAnchor),
+            diskBarHeight,
             editor.leadingAnchor.constraint(equalTo: content.leadingAnchor),
             editor.trailingAnchor.constraint(equalTo: content.trailingAnchor),
-            editor.topAnchor.constraint(equalTo: tabBar.bottomAnchor),
+            editor.topAnchor.constraint(equalTo: diskBar.bottomAnchor),
             editor.bottomAnchor.constraint(equalTo: content.bottomAnchor),
         ])
         window.contentView = content
@@ -81,6 +92,37 @@ final class MainWindowController: NSWindowController, NSTextViewDelegate, NSWind
             window?.makeFirstResponder(textView)
         }
         shownActiveID = activeID
+        updateDiskBar()
+        watcher.watch(Set(workspace.tabs.map(\.kind.url)))
+    }
+
+    /// Seçili sekmenin dosyası dışarıdan değiştiyse ve karar bekleniyorsa şeridi gösterir.
+    private func updateDiskBar() {
+        guard let doc = workspace.active, doc.diskChanged else {
+            diskBar.isHidden = true
+            diskBarHeight.constant = 0
+            return
+        }
+        diskBar.message = "“\(doc.title)” was changed by another app." + (doc.hasLocalChanges ? " You have unsaved changes." : "")
+        diskBar.isHidden = false
+        diskBarHeight.constant = DiskChangeBar.height
+    }
+
+    private func reloadFromDisk() {
+        guard let id = workspace.activeID else { return }
+        attempt("This file can’t be opened") { try workspace.reloadFromDisk(id) }
+        focusEditor(id)
+    }
+
+    private func keepMine() {
+        guard let id = workspace.activeID else { return }
+        workspace.keepMine(id)
+        flushReporting(id)
+        focusEditor(id)
+    }
+
+    private func focusEditor(_ id: UUID) {
+        if let textView = editor.textView(for: id) { window?.makeFirstResponder(textView) }
     }
 
     func windowWillEnterFullScreen(_ notification: Notification) {

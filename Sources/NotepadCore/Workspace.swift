@@ -3,6 +3,8 @@ import Foundation
 /// Sekmelerin ve dosyaların tüm mantığı. Arayüz yalnız bunu çağırır, `onChange` ile yeniden çizer.
 public final class Workspace {
     public var onChange: (() -> Void)?
+    /// Dışarıdan değişen dosya, bizde değişiklik yoksa sorusuz yeniden okunur; kapalıysa şeritle sorulur.
+    public var autoReload = true
     public private(set) var tabs: [TabDocument] = []
     public private(set) var activeID: UUID?
 
@@ -95,14 +97,17 @@ public final class Workspace {
 
     /// Yazılmamış metni yazar: temp notu dosyasına, değişmiş dosya sekmesini bekleyen değişikliklere.
     /// Dokunulmamış temp nota yazılmaz; başka bir uygulamada yapılan değişikliği ezmesin.
-    public func flush(_ id: UUID) throws {
+    /// Temp not dışarıdan değiştiyse kullanıcı karar verene kadar yazılmaz; `force` (çıkış, kapatma) yine yazar.
+    public func flush(_ id: UUID, force: Bool = false) throws {
         guard let doc = tab(id), doc.needsFlush else { return }
         switch doc.kind {
         case .temp(let url):
+            if doc.diskChanged && !force { return }
             // Notlar klasörü uygulama açıkken silinmiş ya da taşınmış olabilir.
             try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
             try TextFile.write(doc.text, to: url)
             doc.fileModDate = modDate(url)
+            doc.diskChanged = false
         case .file:
             if doc.isDirty { try pending.save(doc.text, for: doc.id) }
         }
@@ -113,7 +118,7 @@ public final class Workspace {
     public func flushAll() throws {
         var firstError: Error?
         for doc in tabs {
-            do { try flush(doc.id) } catch { firstError = firstError ?? error }
+            do { try flush(doc.id, force: true) } catch { firstError = firstError ?? error }
         }
         try persistSession()
         if let firstError { throw firstError }
@@ -135,7 +140,7 @@ public final class Workspace {
             } else if discard {
                 try temps.moveToTrash(url)
             } else {
-                try flush(id)
+                try flush(id, force: true)
             }
         case .file:
             if discard { pending.remove(id) } else { try flush(id) }
@@ -221,24 +226,54 @@ extension Workspace {
         onChange?()
     }
 
-    /// Bizde değişmemiş sekmeleri (temp ya da dosya), dosyası dışarıdan değiştiyse yeniden okur.
+    /// Dosyası dışarıdan değişen sekmeleri bulur: bizde değişiklik yoksa ve `autoReload` açıksa yeniden okur, değilse şerit için işaretler.
     public func reloadChangedFiles() {
         var changed = false
         for doc in tabs {
-            let untouched = doc.kind.isTemp ? !doc.needsFlush : !doc.isDirty
             let url = doc.kind.url
-            guard untouched, let date = modDate(url), date != doc.fileModDate,
-                  let text = try? TextFile.read(url) else { continue }
-            doc.text = text
-            doc.fileModDate = date
+            guard let date = modDate(url), date != doc.fileModDate else { continue }
+            if autoReload, !doc.hasLocalChanges, let text = try? TextFile.read(url) {
+                doc.text = text
+                doc.fileModDate = date
+                doc.diskChanged = false
+            } else if !doc.diskChanged {
+                doc.diskChanged = true
+            } else {
+                continue
+            }
             changed = true
         }
         if changed { onChange?() }
     }
 
+    /// Şeritteki Reload: diskteki metni alır, bizdeki değişiklikler atılır.
+    public func reloadFromDisk(_ id: UUID) throws {
+        guard let doc = tab(id) else { return }
+        let url = doc.kind.url
+        doc.text = try TextFile.read(url)
+        doc.fileModDate = modDate(url)
+        doc.isDirty = false
+        doc.needsFlush = false
+        doc.diskChanged = false
+        pending.remove(id)
+        onChange?()
+    }
+
+    /// Şeritteki Keep Mine: bizdeki metin kalır ve diskteki sürümden farklı olduğu için yazılmayı bekler.
+    /// Dosya sekmesi kaydedilmemiş olur; temp not bir sonraki yazmada dosyasına yazılır. Sonraki dış değişiklik yine sorulur.
+    public func keepMine(_ id: UUID) {
+        guard let doc = tab(id) else { return }
+        doc.fileModDate = modDate(doc.kind.url)
+        doc.diskChanged = false
+        doc.needsFlush = true
+        if !doc.kind.isTemp { doc.isDirty = true }
+        onChange?()
+    }
+
     private func markSaved(_ doc: TabDocument, at url: URL) {
         doc.isDirty = false
         doc.needsFlush = false
+        doc.diskChanged = false
         doc.fileModDate = modDate(url)
         pending.remove(doc.id)
     }

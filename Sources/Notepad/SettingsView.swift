@@ -14,8 +14,21 @@ final class FontModel: ObservableObject {
     }
 }
 
+/// "Reload files changed by other apps" ayarı; değişince kaydedilir ve Workspace'e uygulanır.
+final class ReloadModel: ObservableObject {
+    @Published var autoReload: Bool {
+        didSet { if autoReload != oldValue { onChange?(autoReload) } }
+    }
+    var onChange: ((Bool) -> Void)?
+
+    init(autoReload: Bool) {
+        self.autoReload = autoReload
+    }
+}
+
 struct SettingsView: View {
     @ObservedObject var model: FontModel
+    @ObservedObject var reload: ReloadModel
     private let families = NSFontManager.shared.availableFontFamilies
 
     var body: some View {
@@ -28,6 +41,7 @@ struct SettingsView: View {
             Stepper(value: $model.settings.size, in: FontSettings.minSize...FontSettings.maxSize, step: 1) {
                 Text("Size: \(Int(model.settings.size))")
             }
+            Toggle("Reload files changed by other apps", isOn: $reload.autoReload)
         }
         .padding(20)
         .frame(width: 380)
